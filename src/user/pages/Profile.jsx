@@ -39,6 +39,8 @@ function Profile() {
     const monthRef = useRef(null);
     const yearRef = useRef(null);
 
+    const hasUnsavedChanges = useRef(false);
+
     // Calendar Picker Popup States
     const [isCalendarOpen, setIsCalendarOpen] = useState(false);
     const [viewDate, setViewDate] = useState(new Date());
@@ -97,24 +99,27 @@ function Profile() {
                     const freshUser = { ...currentStored, ...res.data };
                     sessionStorage.setItem('user', JSON.stringify(freshUser));
                     setUser(freshUser);
-                    setBloodGroup(res.data.bloodGroup || 'O+');
-                    setIsAvailable(res.data.isAvailable !== false);
-                    if (res.data.lastDonationDate) {
-                        const localDate = new Date(res.data.lastDonationDate);
-                        const y = String(localDate.getFullYear());
-                        const m = String(localDate.getMonth() + 1).padStart(2, '0');
-                        const d = String(localDate.getDate()).padStart(2, '0');
-                        const dateStr = `${y}-${m}-${d}`;
-                        setLastDonation(dateStr);
-                        setYearInput(y);
-                        setMonthInput(m);
-                        setDayInput(d);
-                        if (!silent) setViewDate(localDate);
-                    } else if (!silent) {
-                        setLastDonation('');
-                        setYearInput('');
-                        setMonthInput('');
-                        setDayInput('');
+                    const shouldSyncInputs = !silent || !hasUnsavedChanges.current;
+                    if (shouldSyncInputs) {
+                        setBloodGroup(res.data.bloodGroup || 'O+');
+                        setIsAvailable(res.data.isAvailable !== false);
+                        if (res.data.lastDonationDate) {
+                            const localDate = new Date(res.data.lastDonationDate);
+                            const y = String(localDate.getFullYear());
+                            const m = String(localDate.getMonth() + 1).padStart(2, '0');
+                            const d = String(localDate.getDate()).padStart(2, '0');
+                            const dateStr = `${y}-${m}-${d}`;
+                            setLastDonation(dateStr);
+                            setYearInput(y);
+                            setMonthInput(m);
+                            setDayInput(d);
+                            if (!silent) setViewDate(localDate);
+                        } else if (!silent) {
+                            setLastDonation('');
+                            setYearInput('');
+                            setMonthInput('');
+                            setDayInput('');
+                        }
                     }
                 }
             } catch (err) {
@@ -128,6 +133,7 @@ function Profile() {
 
         const handleStorageSync = (event) => {
             if (event.key === 'lifepulse_donation_completed') {
+                hasUnsavedChanges.current = false;
                 loadProfile(true);
             }
         };
@@ -186,6 +192,7 @@ function Profile() {
     // Input handlers with auto-focus between fields
     const handleDayChange = (e) => {
         const val = e.target.value.replace(/\D/g, '').slice(0, 2);
+        hasUnsavedChanges.current = true;
         setDayInput(val);
         validateAndSyncDate(val, monthInput, yearInput);
         if (val.length === 2) {
@@ -195,6 +202,7 @@ function Profile() {
 
     const handleMonthChange = (e) => {
         const val = e.target.value.replace(/\D/g, '').slice(0, 2);
+        hasUnsavedChanges.current = true;
         setMonthInput(val);
         validateAndSyncDate(dayInput, val, yearInput);
         if (val.length === 2) {
@@ -204,6 +212,7 @@ function Profile() {
 
     const handleYearChange = (e) => {
         const val = e.target.value.replace(/\D/g, '').slice(0, 4);
+        hasUnsavedChanges.current = true;
         setYearInput(val);
         validateAndSyncDate(dayInput, monthInput, val);
     };
@@ -225,6 +234,7 @@ function Profile() {
         const dd = String(day).padStart(2, '0');
         const yyyy = String(year);
 
+        hasUnsavedChanges.current = true;
         setDayInput(dd);
         setMonthInput(mm);
         setYearInput(yyyy);
@@ -235,6 +245,7 @@ function Profile() {
     };
 
     const handleClearDate = () => {
+        hasUnsavedChanges.current = true;
         setDayInput('');
         setMonthInput('');
         setYearInput('');
@@ -270,6 +281,7 @@ function Profile() {
                 const updated = { ...storedUser, ...res.data.user };
                 sessionStorage.setItem('user', JSON.stringify(updated));
                 setUser(updated);
+                hasUnsavedChanges.current = false;
                 setFeedback({ type: 'success', message: 'Profile updated successfully!' });
             }
         } catch (err) {
@@ -618,7 +630,12 @@ function Profile() {
                             <button
                                 type="button"
                                 disabled={isInCooldown}
-                                onClick={() => !isInCooldown && setIsAvailable(!isAvailable)}
+                                onClick={() => {
+                                    if (!isInCooldown) {
+                                        hasUnsavedChanges.current = true;
+                                        setIsAvailable(!isAvailable);
+                                    }
+                                }}
                                 className={`w-full h-11 px-4 rounded-xl text-xs font-semibold border flex items-center justify-between transition ${isInCooldown ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'} ${effectiveIsAvailable
                                     ? 'bg-emerald-950/60 border-emerald-800 text-emerald-400'
                                     : 'bg-zinc-900 border-zinc-700 text-zinc-400'

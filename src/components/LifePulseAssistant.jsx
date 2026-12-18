@@ -61,7 +61,7 @@ export default function LifePulseAssistant() {
                     }))
                 : [];
 
-            const res = await axios.post('http://localhost:5000/api/chat', {
+            const res = await axios.post('https://lifepulse-backend-s4z9.onrender.com/api/chat', {
                 message: text,
                 history: validHistory
             });

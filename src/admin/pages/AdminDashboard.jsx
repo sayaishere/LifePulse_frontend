@@ -4,7 +4,7 @@ import axios from 'axios';
 import { Users, AlertTriangle, ShieldCheck, CheckCircle2, XCircle, Trash2, Search, RefreshCw, Clock, X } from 'lucide-react';
 import { fetchDonors, getBloodRequests, updateBloodRequestStatus } from '../../services/api';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://lifepulse-backend-s4z9.onrender.com/api';
 
 function AdminDashboard() {
     const navigate = useNavigate();

@@ -2,7 +2,7 @@ import axios from 'axios';
 
 // Create an Axios instance pointing to your local backend server
 const API = axios.create({
-    baseURL: 'http://localhost:5000/api',
+    baseURL: 'https://lifepulse-backend-s4z9.onrender.com/api',
 });
 
 // Automatically attach token to requests if user is logged in

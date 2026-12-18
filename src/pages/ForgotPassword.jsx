@@ -13,7 +13,7 @@ const ForgotPassword = () => {
         setStatus({ type: '', message: '' });
 
         try {
-            const response = await axios.post('http://localhost:5000/api/auth/forgot-password', { email });
+            const response = await axios.post('https://lifepulse-backend-s4z9.onrender.com/api/auth/forgot-password', { email });
             setStatus({ type: 'success', message: response.data.message });
         } catch (err) {
             setStatus({

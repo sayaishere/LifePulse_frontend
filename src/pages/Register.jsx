@@ -36,10 +36,10 @@ function Register() {
             if (res.data) {
                 // Save session for auto-login
                 if (res.data.token) {
-                    localStorage.setItem('token', res.data.token);
+                    sessionStorage.setItem('token', res.data.token);
                 }
                 if (res.data.user) {
-                    localStorage.setItem('user', JSON.stringify(res.data.user));
+                    sessionStorage.setItem('user', JSON.stringify(res.data.user));
                 }
 
                 // Notify other components (like UserHeader) that user state updated

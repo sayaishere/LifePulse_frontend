@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, AlertTriangle, Send } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { createBloodRequest } from '../services/api';
 
 const initialFormState = {
@@ -36,6 +37,8 @@ function RequestModal({ isOpen, onClose }) {
 
         // Sanitize phone number (remove spaces, parentheses, dashes)
         const cleanPhone = formData.contactNumber.replace(/[\s\-()]/g, '');
+        const currentUser = JSON.parse(sessionStorage.getItem('user') || '{}');
+        const createdBy = currentUser.id || currentUser._id;
 
         try {
             const payload = {
@@ -46,24 +49,31 @@ function RequestModal({ isOpen, onClose }) {
                 hospitalName: formData.hospitalName.trim(),
                 location: formData.location.trim(),
                 contactPhone: cleanPhone,
-                additionalNotes: formData.notes.trim()
+                additionalNotes: formData.notes.trim(),
+                ...(createdBy ? { createdBy } : {})
             };
 
             const res = await createBloodRequest(payload);
+            const createdRequest = res.data?.request || res.data;
 
             // Close modal immediately
             setLoading(false);
             onClose();
+            toast.success('Blood request posted successfully!');
 
             // Dispatch both event names to sync both UserHeader and FindDonors
-            window.dispatchEvent(new CustomEvent('bloodRequestPosted', { detail: res.data }));
-            window.dispatchEvent(new CustomEvent('bloodRequestCreated', { detail: res.data }));
+            window.dispatchEvent(new CustomEvent('bloodRequestPosted', { detail: createdRequest }));
+            window.dispatchEvent(new CustomEvent('bloodRequestCreated', { detail: createdRequest }));
+            localStorage.setItem('lifepulse_latest_request', JSON.stringify({
+                request: createdRequest,
+                timestamp: Date.now()
+            }));
 
             // Reset form fields
             setFormData(initialFormState);
         } catch (err) {
             console.error('Error posting blood request:', err);
-            alert('Failed to post request. Make sure your backend server is running.');
+            toast.error('Failed to post request. Make sure your backend server is running.');
             setLoading(false);
         }
     };

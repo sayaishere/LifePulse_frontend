@@ -13,9 +13,9 @@ function UserHeader({ onRequestClick }) {
     const location = useLocation();
     const navigate = useNavigate();
 
-    // Read logged-in user from localStorage
+    // Read logged-in user from sessionStorage
     const [user, setUser] = useState(() => {
-        return JSON.parse(localStorage.getItem('user') || '{}');
+        return JSON.parse(sessionStorage.getItem('user') || '{}');
     });
 
     // Fetch active urgent blood requests for notifications
@@ -33,9 +33,27 @@ function UserHeader({ onRequestClick }) {
     useEffect(() => {
         loadEmergencyAlerts();
 
+        const handleNewAlert = (event) => {
+            const newReq = event.detail?.request || event.detail?.data || event.detail;
+            if (newReq && newReq.patientName) {
+                setUrgentRequests((prev) => {
+                    if (newReq._id && prev.some((r) => r._id === newReq._id)) return prev;
+                    return [newReq, ...prev].slice(0, 5);
+                });
+                setUnreadCount((prev) => prev + 1);
+            }
+        };
+
+        const pollInterval = setInterval(() => {
+            loadEmergencyAlerts();
+        }, 3000);
+
         // Listen for new requests submitted elsewhere in the app
-        window.addEventListener('bloodRequestCreated', loadEmergencyAlerts);
-        return () => window.removeEventListener('bloodRequestCreated', loadEmergencyAlerts);
+        window.addEventListener('bloodRequestCreated', handleNewAlert);
+        return () => {
+            clearInterval(pollInterval);
+            window.removeEventListener('bloodRequestCreated', handleNewAlert);
+        };
     }, []);
 
     // Close notifications panel on outside click
@@ -55,7 +73,7 @@ function UserHeader({ onRequestClick }) {
     // Listen for storage changes (login/logout/register across tabs or components)
     useEffect(() => {
         const syncUser = () => {
-            setUser(JSON.parse(localStorage.getItem('user') || '{}'));
+            setUser(JSON.parse(sessionStorage.getItem('user') || '{}'));
         };
 
         window.addEventListener('storage', syncUser);
@@ -107,6 +125,13 @@ function UserHeader({ onRequestClick }) {
                             }`}
                     >
                         Profile
+                    </Link>
+                    <Link
+                        to="/health-tips"
+                        className={`px-3 py-1.5 text-sm transition rounded-full font-medium ${isActive('/health-tips') ? 'bg-red-600 text-white' : 'text-zinc-400 hover:text-white'
+                            }`}
+                    >
+                        Health Guidelines
                     </Link>
                 </div>
 
@@ -177,7 +202,7 @@ function UserHeader({ onRequestClick }) {
                                                     key={req._id}
                                                     onClick={() => {
                                                         setNotificationsOpen(false);
-                                                        navigate('/requests');
+                                                        navigate('/requests?tab=requests');
                                                     }}
                                                     className="p-3.5 hover:bg-red-500/10 transition cursor-pointer flex items-start gap-3"
                                                 >
@@ -211,7 +236,7 @@ function UserHeader({ onRequestClick }) {
                                             type="button"
                                             onClick={() => {
                                                 setNotificationsOpen(false);
-                                                navigate('/requests');
+                                                navigate('/requests?tab=requests');
                                             }}
                                             className="w-full py-2 text-center text-xs font-semibold text-white bg-red-600/20 hover:bg-red-600/30 border border-red-500/30 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
                                         >
@@ -272,6 +297,14 @@ function UserHeader({ onRequestClick }) {
                             }`}
                     >
                         Profile
+                    </Link>
+                    <Link
+                        to="/health-tips"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={`px-4 py-2 rounded-xl text-sm font-semibold ${isActive('/health-tips') ? 'bg-red-600/20 text-red-400 border border-red-600/40' : 'text-zinc-300 hover:text-white'
+                            }`}
+                    >
+                        Health Guidelines
                     </Link>
 
                     {/* Post Request Action Button (Mobile View) */}

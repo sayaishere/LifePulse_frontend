@@ -16,8 +16,8 @@ const YEARS_LIST = Array.from({ length: currentYear - 1970 + 1 }, (_, i) => curr
 function Profile() {
     const navigate = useNavigate();
 
-    // Read stored user from localStorage
-    const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
+    // Read stored user from sessionStorage
+    const storedUser = JSON.parse(sessionStorage.getItem('user') || '{}');
     const userId = storedUser.id || storedUser._id;
 
     const [user, setUser] = useState(storedUser);
@@ -70,7 +70,7 @@ function Profile() {
                 yearNum >= 1900 && yearNum <= currentYear
             ) {
                 const iso = `${y}-${m}-${d}`;
-                const checkDate = new Date(iso);
+                const checkDate = new Date(`${iso}T00:00:00`);
                 if (!isNaN(checkDate.getTime()) && checkDate <= new Date()) {
                     setLastDonation(iso);
                     setViewDate(checkDate);
@@ -81,39 +81,73 @@ function Profile() {
         setLastDonation('');
     };
 
-    // Fetch fresh profile details from MongoDB
+    // Fetch fresh profile details from MongoDB and auto-sync cross-tab donation completions
     useEffect(() => {
         if (!userId) {
             navigate('/login');
             return;
         }
 
-        const loadProfile = async () => {
-            setLoading(true);
+        const loadProfile = async (silent = false) => {
+            if (!silent) setLoading(true);
             try {
                 const res = await getUserProfile(userId);
                 if (res.data) {
-                    setUser(res.data);
+                    const currentStored = JSON.parse(sessionStorage.getItem('user') || '{}');
+                    const freshUser = { ...currentStored, ...res.data };
+                    sessionStorage.setItem('user', JSON.stringify(freshUser));
+                    setUser(freshUser);
                     setBloodGroup(res.data.bloodGroup || 'O+');
                     setIsAvailable(res.data.isAvailable !== false);
                     if (res.data.lastDonationDate) {
-                        const dateStr = new Date(res.data.lastDonationDate).toISOString().split('T')[0];
+                        const localDate = new Date(res.data.lastDonationDate);
+                        const y = String(localDate.getFullYear());
+                        const m = String(localDate.getMonth() + 1).padStart(2, '0');
+                        const d = String(localDate.getDate()).padStart(2, '0');
+                        const dateStr = `${y}-${m}-${d}`;
                         setLastDonation(dateStr);
-                        const [y, m, d] = dateStr.split('-');
                         setYearInput(y);
                         setMonthInput(m);
                         setDayInput(d);
-                        setViewDate(new Date(res.data.lastDonationDate));
+                        if (!silent) setViewDate(localDate);
+                    } else if (!silent) {
+                        setLastDonation('');
+                        setYearInput('');
+                        setMonthInput('');
+                        setDayInput('');
                     }
                 }
             } catch (err) {
                 console.error('Failed to load profile:', err);
             } finally {
-                setLoading(false);
+                if (!silent) setLoading(false);
             }
         };
 
-        loadProfile();
+        loadProfile(false);
+
+        const handleStorageSync = (event) => {
+            if (event.key === 'lifepulse_donation_completed') {
+                loadProfile(true);
+            }
+        };
+
+        const handleWindowFocus = () => {
+            loadProfile(true);
+        };
+
+        const pollInterval = setInterval(() => {
+            loadProfile(true);
+        }, 3000);
+
+        window.addEventListener('storage', handleStorageSync);
+        window.addEventListener('focus', handleWindowFocus);
+
+        return () => {
+            clearInterval(pollInterval);
+            window.removeEventListener('storage', handleStorageSync);
+            window.removeEventListener('focus', handleWindowFocus);
+        };
     }, [userId, navigate]);
 
     // Compute 90-day cooldown status
@@ -126,7 +160,7 @@ function Profile() {
         const year = parseInt(parts[0], 10);
         if (isNaN(year) || year < 1900) return null;
 
-        const donationDate = new Date(lastDonation);
+        const donationDate = new Date(`${lastDonation}T00:00:00`);
         if (isNaN(donationDate.getTime())) return null;
         if (donationDate > new Date()) return null;
 
@@ -135,6 +169,8 @@ function Profile() {
     };
 
     const isEligible = calculateEligibility();
+    const isInCooldown = isEligible === false;
+    const effectiveIsAvailable = isInCooldown ? false : isAvailable;
 
     // Get avatar initials from user name
     const getInitials = (name) => {
@@ -223,8 +259,8 @@ function Profile() {
         try {
             const payload = {
                 bloodGroup,
-                isAvailable,
-                lastDonationDate: lastDonation ? new Date(lastDonation) : null,
+                isAvailable: effectiveIsAvailable,
+                lastDonationDate: lastDonation ? new Date(`${lastDonation}T00:00:00`) : null,
                 location: user.location,
             };
 
@@ -232,7 +268,7 @@ function Profile() {
 
             if (res.data && res.data.user) {
                 const updated = { ...storedUser, ...res.data.user };
-                localStorage.setItem('user', JSON.stringify(updated));
+                sessionStorage.setItem('user', JSON.stringify(updated));
                 setUser(updated);
                 setFeedback({ type: 'success', message: 'Profile updated successfully!' });
             }
@@ -250,8 +286,8 @@ function Profile() {
 
     // Logout handler
     const handleLogout = () => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
+        sessionStorage.removeItem('token');
+        sessionStorage.removeItem('user');
         navigate('/login');
     };
 
@@ -286,7 +322,7 @@ function Profile() {
         for (let day = 1; day <= totalDaysInMonth; day++) {
             const cellDate = new Date(year, month, day);
             const isFuture = cellDate > today;
-            const isSelected = lastDonation && new Date(lastDonation).toDateString() === cellDate.toDateString();
+            const isSelected = lastDonation && new Date(`${lastDonation}T00:00:00`).toDateString() === cellDate.toDateString();
 
             cells.push(
                 <div key={`curr-${day}`} className="flex items-center justify-center p-1">
@@ -581,14 +617,21 @@ function Profile() {
                             {/* Standardized Button Container Height (h-11) */}
                             <button
                                 type="button"
-                                onClick={() => setIsAvailable(!isAvailable)}
-                                className={`w-full h-11 px-4 rounded-xl text-xs font-semibold border flex items-center justify-between transition cursor-pointer ${isAvailable
+                                disabled={isInCooldown}
+                                onClick={() => !isInCooldown && setIsAvailable(!isAvailable)}
+                                className={`w-full h-11 px-4 rounded-xl text-xs font-semibold border flex items-center justify-between transition ${isInCooldown ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'} ${effectiveIsAvailable
                                     ? 'bg-emerald-950/60 border-emerald-800 text-emerald-400'
                                     : 'bg-zinc-900 border-zinc-700 text-zinc-400'
                                     }`}
                             >
-                                <span>Status: {isAvailable ? 'Available for Requests' : 'Paused / Unavailable'}</span>
-                                <span className={`w-3 h-3 rounded-full ${isAvailable ? 'bg-emerald-500' : 'bg-zinc-600'}`}></span>
+                                <span>
+                                    Status: {isInCooldown
+                                        ? 'Paused / Unavailable (90-Day Cooldown)'
+                                        : effectiveIsAvailable
+                                            ? 'Available for Requests'
+                                            : 'Paused / Unavailable'}
+                                </span>
+                                <span className={`w-3 h-3 rounded-full ${effectiveIsAvailable ? 'bg-emerald-500' : 'bg-zinc-600'}`}></span>
                             </button>
                         </div>
                     </div>

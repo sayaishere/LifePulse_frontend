@@ -19,12 +19,16 @@ function Login() {
             const res = await loginUser({ email, password });
 
             if (res.data && res.data.token) {
-                // Save token and user details to localStorage
-                localStorage.setItem('token', res.data.token);
-                localStorage.setItem('user', JSON.stringify(res.data.user));
+                // Save token and user details to sessionStorage
+                sessionStorage.setItem('token', res.data.token);
+                sessionStorage.setItem('user', JSON.stringify(res.data.user));
 
-                // Redirect to directory
-                navigate('/');
+                // Role-based redirect: Admin -> /admin, User -> /
+                if (res.data.user?.role === 'admin') {
+                    navigate('/admin');
+                } else {
+                    navigate('/');
+                }
             }
         } catch (err) {
             console.error('Login failed:', err);
@@ -85,6 +89,12 @@ function Login() {
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
                             />
+                        </div>
+                        {/* Forgot password link */}
+                        <div className="flex justify-end mt-1.5">
+                            <Link to="/forgot-password" className="text-xs text-zinc-400 hover:text-red-400 transition-colors">
+                                Forgot password?
+                            </Link>
                         </div>
                     </div>
 
